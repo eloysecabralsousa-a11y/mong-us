@@ -1587,7 +1587,7 @@ let last=performance.now();
  })(last);
 })();
 </script>
-<style>#onb{position:fixed;top:8px;left:8px;z-index:9999;display:none}#onp{position:fixed;inset:0;z-index:9998;background:#0b1220;color:#fff;font:16px system-ui;overflow:auto;padding:52px 16px 16px;display:none}
+<style>#onb{position:fixed;top:8px;left:8px;z-index:9999;display:none}#onp{position:fixed;inset:0;z-index:9998;background:#0b1220;color:#fff;font:16px system-ui;overflow:auto;padding:16px;display:none;touch-action:pan-y}
 #onp input,#onp button,#onp select,#onb{font:16px system-ui;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #475569}#onp input,#onp select{width:100%;box-sizing:border-box}
 #onh{position:fixed;top:8px;right:8px;z-index:9997;color:#fff;font:14px system-ui;background:#000a;padding:8px;border-radius:8px;display:none}</style>
 <button id="onb">🌐 Jogar online</button><div id="onp"></div><div id="onh"></div>
@@ -1602,10 +1602,19 @@ let db,me,code,ref,info,players={},playing=false,partners={},last=0,nick='';cons
 const add=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text||'';if(fn)e.onclick=()=>Promise.resolve(fn()).catch(err=>alert('Erro: '+err.message));panel.append(e);return e};
 const field=(label,value,type)=>{add('div',label);const i=add('input');i.value=value;i.type=type||'text';i.maxLength=16;i.addEventListener('keydown',e=>e.stopPropagation());return i};
 const int=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(+v)||a));
-setInterval(()=>{G('onb').style.display=state==='menu'&&G('start').style.display!=='none'&&G('title').style.display==='none'&&panel.style.display!=='block'?'block':'none'},300);
-G('onb').onclick=async()=>{panel.style.display='block';panel.textContent='Conectando…';
-  try{if(!db){firebase.initializeApp(CFG);me=(await firebase.auth().signInAnonymously()).user.uid;db=firebase.database()}lobby()}
+const init=()=>{if(!firebase.apps.length)firebase.initializeApp(CFG)};
+if(window.firebase){init();
+  G('bgoogle').onclick=()=>{const m=G('gmsg');m.style.display='none';
+    firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(r=>{
+      G('bguest').click();const n=G('pname');n.value=(r.user.displayName||'Jogador').split(' ')[0].slice(0,12);
+      ['input','change'].forEach(k=>n.dispatchEvent(new Event(k)))
+    }).catch(e=>{m.textContent='Não deu para entrar com Google: '+e.code;m.style.display='block'})}}
+G('onb').onclick=async()=>{nick=G('pname').value.trim().slice(0,16);panel.style.display='block';panel.textContent='Conectando…';
+  try{init();await new Promise(r=>{const off=firebase.auth().onAuthStateChanged(()=>{off();r()})});
+    me=(firebase.auth().currentUser||(await firebase.auth().signInAnonymously()).user).uid;db=firebase.database();await lobby()}
   catch(e){panel.textContent='';add('p','Não foi possível conectar: '+e.message);add('button','Voltar',()=>location.reload())}};
+// o botão JOGAR ONLINE do menu abre as salas reais
+G('bon').onclick=G('onb').onclick;
 async function lobby(){
   const list=(await db.ref('public').limitToLast(30).get()).val()||{};panel.textContent='';
   const n=field('Seu nome',nick);n.oninput=()=>nick=n.value;
@@ -1626,7 +1635,8 @@ async function join(c){
   if(!i)return alert('Sala não encontrada.');if(i.started)return alert('A partida já começou.');
   if(Object.keys(ps).length>=i.max)return alert('Sala cheia.');
   code=c;ref=r;info=i;
-  const color=[...HEX.keys()].find(x=>!Object.values(ps).some(p=>p.color===x)),mine=ref.child('players/'+me);
+  let pref=-1;try{pref=HEX.indexOf(JSON.parse(localStorage.getItem('mvt_prof')).c)}catch(e){}
+  const free=[...HEX.keys()].filter(x=>!Object.values(ps).some(p=>p.color===x)),color=free.includes(pref)?pref:free[0],mine=ref.child('players/'+me);
   mine.onDisconnect().remove();ref.child('pos/'+me).onDisconnect().remove();
   await mine.set({nick:nick.trim()||'Jogador'+me.slice(0,3),color});
   ref.child('players').on('value',s=>{players=s.val()||{};
@@ -1635,12 +1645,21 @@ async function join(c){
     playing?roster():waiting()});
   ref.child('info').on('value',async s=>{const v=s.val();
     if(!v){alert('O dono saiu e a sala foi fechada.');return location.reload()}
-    info=v;if(v.started&&!playing){const role=(await ref.child('roles/'+me).get()).val();if(role)begin(role)}else if(!playing)waiting()})}
+    info=v;if(!v.started&&playing)end();if(v.started&&!playing){const role=(await ref.child('roles/'+me).get()).val();if(role)begin(role)}else if(!playing)waiting()})}
 function waiting(){if(!players[me])return;const n=Object.keys(players).length;panel.textContent='';add('h2','Sala '+info.name);
   add('p',`Código: ${code} · ${info.priv?'Privada':'Pública'} · ${info.imp} impostor(es) · ${n}/${info.max}`);
   Object.entries(players).forEach(([id,p])=>add('div','• '+p.nick+(id===info.host?' (dono)':'')));
   if(info.host===me)add('button','Começar partida',start);else add('p','Aguardando o dono começar…');
-  add('br');add('button','Sair da sala',()=>location.reload())}
+  add('br');add('button','Trocar de sala',leave)}
+async function leave(){
+  ref.child('players').off();ref.child('info').off();
+  if(info.host===me){await db.ref('public/'+code).remove().catch(()=>{});await ref.child('info').remove()}
+  await ref.child('players/'+me).remove();await lobby()}
+async function finishMatch(){
+  const up={'info/started':false};Object.keys(players).forEach(id=>up['roles/'+id]=null);await ref.update(up);
+  if(!info.priv)await db.ref('public/'+code).set({host:me,name:info.name,max:info.max,imp:info.imp,n:Object.keys(players).length})}
+function end(){playing=false;partners={};state='menu';ref.child('pos').off();others.forEach(o=>scene.remove(o.g));others.clear();
+  hud.style.display='none';panel.style.display='block';waiting()}
 async function start(){
   const ids=Object.keys(players);if(ids.length<=info.imp)return alert(`Precisa de pelo menos ${info.imp+1} jogadores.`);
   const s=[...ids];for(let i=s.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[s[i],s[j]]=[s[j],s[i]]}
@@ -1656,7 +1675,8 @@ function begin(role){playing=true;partners=role.partners||{};panel.style.display
     else others.set(id,{x,z,tx:x,tz:z,mv:0,g:mk(HEX[p.color],p.nick)})});
   ref.child('pos').on('value',s=>Object.entries(s.val()||{}).forEach(([id,v])=>{const o=others.get(id);if(o){o.tx=v.x;o.tz=v.z}}));
   update=step;state='play';roster();say(role.impostor?'Você é IMPOSTOR!':'Você é tripulante.')}
-function roster(){hud.style.display='block';hud.textContent='';Object.entries(players).forEach(([id,p])=>{const d=document.createElement('div');d.textContent=p.nick;if(partners[id])d.style.color='#ff3b3b';hud.append(d)})}
+function roster(){hud.style.display='block';hud.textContent='';Object.entries(players).forEach(([id,p])=>{const d=document.createElement('div');d.textContent=p.nick;if(partners[id])d.style.color='#ff3b3b';hud.append(d)});
+  if(info.host===me){const b=document.createElement('button');b.textContent='Encerrar partida';b.onclick=()=>finishMatch().catch(e=>alert('Erro: '+e.message));hud.append(b)}}
 // substitui a lógica dos robôs: só movimento seu e dos outros jogadores
 function step(dt){
   let ax=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+jx,az=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+jz;
