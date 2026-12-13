@@ -1035,7 +1035,7 @@ function reveal(M){M.ph='res';clearInterval(M.iv);phase(M);$('tfill').style.widt
  const txt=top?(top===P?'Você foi ejetado.':top.name+' foi ejetado. '+(top.imp?'Era o impostor!':'Não era o impostor...')):(tie?'Empate! ':'')+'Ninguém foi ejetado.';
  setTimeout(()=>{if(top)M.cards.get(top).classList.add('out');M.sys(txt)},900);if(top)setTimeout(()=>{ejectScene(top);ejSnd(true)},2000);
  setTimeout(()=>{$('eject').style.display='none';ejSnd(false);ejClear();EJ=null;document.body.classList.remove('ej');$('meet').style.display='none';MT=null;meeting=false;
-  if(top===P){finish(false,IM?'A tripulação te ejetou da nave.':'A tripulação te ejetou. Os impostores eram '+IMPS.map(e=>e.name).join(' e ')+'.');return}
+  if(top===P){if(IM&&ents.some(e=>e.alive&&e.imp)){P.ghost=true;P.kcd=1e9;transl(P.g);document.body.classList.add('fant');say('Você virou fantasma: ainda pode sabotar!')}else{finish(false,IM?'A tripulação te ejetou da nave.':'A tripulação te ejetou. Os impostores eram '+IMPS.map(e=>e.name).join(' e ')+'.');return}}
   if(top){top.alive=false;M.votes.forEach((x,v)=>{if(x===top&&v!==P)SUS.set(v,(SUS.get(v)||0)+.6)});if(!IM&&top.imp&&!ents.some(e=>e.alive&&e.imp)){finish(true,'Você descobriu os dois impostores!');return}}
   if(IM){if(impWin())return}else if(impDom())return
   if(P.corpse){P.corpse.reported=true;P.corpse.g.visible=false}
@@ -1136,7 +1136,7 @@ function ventBtn(){if(!IM||state!=='play'||busy||meeting)return;
  else exitVent()}
 function doKill(){if(!IM||state!=='play'||busy||meeting||P.vent!=null||P.kcd>0)return;const v=nearTarget();if(!v)return;
  kill(v);killSnd();P.kcd=15;if(impWin())return}
-function impWin(){hudIM();const c=ents.filter(e=>e.alive&&!e.imp).length,i=1+ents.filter(e=>e.alive&&e.imp).length;
+function impWin(){hudIM();if(P.ghost&&!ents.some(e=>e.alive&&e.imp)){finish(false,'Todos os impostores foram eliminados.');return true}const c=ents.filter(e=>e.alive&&!e.imp).length,i=(P.ghost?0:1)+ents.filter(e=>e.alive&&e.imp).length;
  if(c<=i){finish(true,'Os impostores dominaram a estação!');return true}return false}
 function impDom(){if(IM||state!=='play')return false;const c=(P.ghost?0:1)+ents.filter(e=>e.alive&&!e.imp).length,im=ents.filter(e=>e.alive&&e.imp);
  if(im.length&&c<=im.length){finish(false,'Os impostores dominaram a estação! ('+im.map(e=>e.name).join(' e ')+')');return true}return false}
@@ -1587,6 +1587,21 @@ let last=performance.now();
  })(last);
 })();
 </script>
+<style>body.fant #kill,body.fant #rep{display:none!important}
+#vit{position:fixed;inset:0;z-index:10000;display:none;flex-direction:column;align-items:center;justify-content:space-evenly;background:#000;font:700 16px monospace;color:#fff}
+#vit h1{margin:0;font-size:13vmin;color:var(--v)}#vitL{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:10px;width:100%;padding:24px 0;background:radial-gradient(ellipse 60% 50%,var(--v),transparent 100%)}
+#vitL div{text-align:center;text-shadow:0 0 4px #000,0 0 4px #000}#vitL svg{width:17vmin;max-width:90px;display:block;margin:auto}#vit button{font:700 14px monospace;padding:7px 14px}</style>
+<div id="vit"><h1>Vitória!</h1><div id="vitL"></div><p id="vitM" style="min-height:1.4em;margin:0;text-align:center"></p><div style="display:flex;justify-content:space-between;width:100%;padding:0 18px;box-sizing:border-box"><button onclick="aoRetornar()">Retornar</button><button onclick="aoContinuar()">Continuar</button></div></div>
+<script>
+// tela de vitória: azul = tripulação (com fantasmas), vermelho = só os impostores
+function telaVitoria(impVenceu,lista){const v=document.getElementById('vit'),l=document.getElementById('vitL');v.style.setProperty('--v',impVenceu?'#d50000':'#2f9bff');l.textContent='';
+  lista.forEach(p=>{const d=document.createElement('div');d.innerHTML='<svg viewBox="0 0 24 30"><path d="M12 1v5" stroke="#ccc" stroke-width="2"/><rect x="3" y="6" width="18" height="15" rx="4" stroke="#000" stroke-width="1.5"/><rect x="6" y="9" width="12" height="8" rx="2" fill="#0b1b33"/><path d="M8 13h2M14 13h2" stroke="#7dfce0" stroke-width="2.5"/><path d="M8 21v7M16 21v7" stroke="#8a94a3" stroke-width="3"/></svg>';
+    d.querySelector('rect').setAttribute('fill',p.cor);d.append(p.nome);l.append(d)});document.getElementById('vitM').textContent='';v.style.display='flex'}
+function fecharVitoria(){document.getElementById('vit').style.display='none'}
+let aoContinuar=fecharVitoria,aoRetornar=()=>location.reload();
+const fimBase=finish;finish=function(win,txt){const r=fimBase(win,txt),imp=IM?win:!win,cor=o=>'#'+o.g.children[0].material.color.getHexString();
+  const time=ents.filter(e=>!!e.imp===imp).map(e=>({nome:e.name,cor:cor(e)}));if(IM===imp)time.unshift({nome:'Você',cor:cor(P)});telaVitoria(imp,time);return r};
+</script>
 <style>#onb{position:fixed;top:8px;left:8px;z-index:9999;display:none}#onp{position:fixed;inset:0;z-index:9998;background:#0b1220;color:#fff;font:16px system-ui;overflow:auto;padding:16px;display:none;touch-action:pan-y}
 #onp input,#onp button,#onp select,#onb{font:16px system-ui;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #475569}#onp input,#onp select{width:100%;box-sizing:border-box}
 #onh{position:fixed;top:8px;right:8px;z-index:9997;color:#fff;font:14px system-ui;background:#000a;padding:8px;border-radius:8px;display:none}</style>
@@ -1598,7 +1613,7 @@ let last=performance.now();
 (()=>{
 const CFG={apiKey:"AIzaSyBBKQYoOPRULKqh7Pd0cnQTxhQcHh-2mRo",authDomain:"mong-us-vt-7c2c7.firebaseapp.com",databaseURL:"https://mong-us-vt-7c2c7-default-rtdb.firebaseio.com",projectId:"mong-us-vt-7c2c7",appId:"1:74615994072:web:68953443639a22baf489ad"};
 const G=i=>document.getElementById(i),panel=G('onp'),hud=G('onh'),HEX=[0xef4444].concat(cols.map(c=>c[0]));
-let db,me,code,ref,info,players={},playing=false,partners={},last=0,nick='';const others=new Map();
+let ultimos={},espera=0,db,me,code,ref,info,players={},playing=false,partners={},last=0,nick='';const others=new Map();
 const add=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text||'';if(fn)e.onclick=()=>Promise.resolve(fn()).catch(err=>alert('Erro: '+err.message));panel.append(e);return e};
 const field=(label,value,type)=>{add('div',label);const i=add('input');i.value=value;i.type=type||'text';i.maxLength=16;i.addEventListener('keydown',e=>e.stopPropagation());return i};
 const int=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(+v)||a));
@@ -1641,6 +1656,7 @@ async function join(c){
   await mine.set({nick:nick.trim()||'Jogador'+me.slice(0,3),color});
   ref.child('players').on('value',s=>{players=s.val()||{};
     if(info.host===me&&!info.priv&&!info.started)db.ref('public/'+code+'/n').set(Object.keys(players).length);
+    if(!players[info.host]&&(info.match||info.started)&&Object.keys(players).sort()[0]===me)virarDono().catch(()=>{});
     others.forEach((o,id)=>{if(!players[id]){scene.remove(o.g);others.delete(id)}});
     playing?roster():waiting()});
   ref.child('info').on('value',async s=>{const v=s.val();
@@ -1653,21 +1669,34 @@ function waiting(){if(!players[me])return;const n=Object.keys(players).length;pa
   add('br');add('button','Trocar de sala',leave)}
 async function leave(){
   ref.child('players').off();ref.child('info').off();
-  if(info.host===me){await db.ref('public/'+code).remove().catch(()=>{});await ref.child('info').remove()}
+  clearTimeout(espera);fecharVitoria();aoContinuar=fecharVitoria;aoRetornar=()=>location.reload();
+  if(info.host===me){await db.ref('public/'+code).remove().catch(()=>{});await ref.child('info').onDisconnect().cancel();if(!info.match)await ref.child('info').remove()}
   await ref.child('players/'+me).remove();await lobby()}
-async function finishMatch(){
-  const up={'info/started':false};Object.keys(players).forEach(id=>up['roles/'+id]=null);await ref.update(up);
+async function finishMatch(impWon){
+  const up={'info/match':Date.now(),'info/started':false,'info/winner':impWon?'imp':'crew','info/imps':ultimos};Object.keys(players).forEach(id=>up['roles/'+id]=null);await ref.update(up);
   if(!info.priv)await db.ref('public/'+code).set({host:me,name:info.name,max:info.max,imp:info.imp,n:Object.keys(players).length})}
 function end(){playing=false;partners={};state='menu';ref.child('pos').off();others.forEach(o=>scene.remove(o.g));others.clear();
-  hud.style.display='none';panel.style.display='block';waiting()}
+  hud.style.display='none';panel.style.display='block';waiting();
+  if(info.winner){aoContinuar=()=>continuar().catch(e=>alert('Erro: '+e.message));aoRetornar=()=>leave().catch(e=>alert('Erro: '+e.message));const w=info.winner==='imp',im=info.imps||{};telaVitoria(w,Object.entries(players).filter(([id])=>!!im[id]===w).map(([id,p])=>({nome:p.nick,cor:'#'+HEX[p.color].toString(16).padStart(6,'0')})))}}
+async function virarDono(){
+  await ref.child('info/host').set(me);
+  if(!info.priv&&!info.started){const p=db.ref('public/'+code);await p.set({host:me,name:info.name,max:info.max,imp:info.imp,n:Object.keys(players).length});p.onDisconnect().remove()}}
+function donoVoltou(){return players[info.host]&&players[info.host].ready===info.match}
+async function continuar(){
+  const msg=G('vitM');clearTimeout(espera);await ref.child('players/'+me+'/ready').set(info.match);
+  const tentar=()=>{if(info.host===me||donoVoltou()){fecharVitoria();waiting();return}
+    msg.textContent='O dono da sala ainda não entrou…';
+    espera=setTimeout(async()=>{if(!donoVoltou()){const prontos=Object.keys(players).filter(id=>players[id].ready===info.match);
+      if(prontos[Math.floor(Math.random()*prontos.length)]===me)await virarDono().catch(()=>{})}tentar()},3000)};
+  tentar()}
 async function start(){
   const ids=Object.keys(players);if(ids.length<=info.imp)return alert(`Precisa de pelo menos ${info.imp+1} jogadores.`);
   const s=[...ids];for(let i=s.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[s[i],s[j]]=[s[j],s[i]]}
-  const imps=Object.fromEntries(s.slice(0,info.imp).map(id=>[id,true])),up={'info/started':true};
+  const imps=Object.fromEntries(s.slice(0,info.imp).map(id=>[id,true])),up={'info/started':true,'info/winner':null,'info/imps':null};ultimos=imps;ref.child('info').onDisconnect().cancel();
   ids.forEach(id=>up['roles/'+id]=imps[id]?{impostor:true,partners:imps}:{impostor:false});
   if(!info.priv)await db.ref('public/'+code).remove();
   await ref.update(up)}
-function begin(role){playing=true;partners=role.partners||{};panel.style.display='none';G('start').style.display=G('ver').style.display='none';
+function begin(role){clearTimeout(espera);fecharVitoria();playing=true;partners=role.partners||{};panel.style.display='none';G('start').style.display=G('ver').style.display='none';
   ents.forEach(e=>{e.alive=false;e.g.visible=false});
   ['act','rep','tasks','tk'].forEach(i=>{if(G(i))G(i).style.display='none'});act=()=>{};
   Object.keys(players).sort().forEach((id,i)=>{const p=players[id],x=(i%5-2)*1.5,z=i<5?5:8;
@@ -1676,7 +1705,7 @@ function begin(role){playing=true;partners=role.partners||{};panel.style.display
   ref.child('pos').on('value',s=>Object.entries(s.val()||{}).forEach(([id,v])=>{const o=others.get(id);if(o){o.tx=v.x;o.tz=v.z}}));
   update=step;state='play';roster();say(role.impostor?'Você é IMPOSTOR!':'Você é tripulante.')}
 function roster(){hud.style.display='block';hud.textContent='';Object.entries(players).forEach(([id,p])=>{const d=document.createElement('div');d.textContent=p.nick;if(partners[id])d.style.color='#ff3b3b';hud.append(d)});
-  if(info.host===me){const b=document.createElement('button');b.textContent='Encerrar partida';b.onclick=()=>finishMatch().catch(e=>alert('Erro: '+e.message));hud.append(b)}}
+  if(info.host===me){[['Impostores venceram',true],['Tripulantes venceram',false]].forEach(([t,w])=>{const b=document.createElement('button');b.textContent=t;b.style.display='block';b.onclick=()=>finishMatch(w).catch(e=>alert('Erro: '+e.message));hud.append(b)})}}
 // substitui a lógica dos robôs: só movimento seu e dos outros jogadores
 function step(dt){
   let ax=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+jx,az=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+jz;
